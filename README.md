@@ -1,31 +1,44 @@
-# LineageOS 23.2 for the OMIX X2034 (MT6835)
+# OMIX X2034 — LineageOS 23.2 local manifest
 
-Unofficial LineageOS 23.2 (Android 16, `BP4A`) build for the OMIX X2034
-(MediaTek MT6835, ARM64, GKI 2.0 5.15 kernel, virtual A/B).
+Local manifest, build driver and notes for an unofficial LineageOS 23.2
+(Android 16, `BP4A`) build on the **OMIX X2034** (MediaTek MT6835, ARM64,
+GKI 2.0 5.15 kernel, virtual A/B).
 
-This repository is a normal LineageOS source tree plus two local projects:
+This repository is **not** a full LineageOS manifest.  It is meant to be
+cloned into `.repo/local_manifests/` of a LineageOS 23.2 checkout, where it
+adds the device/vendor trees and the GKI kernel sources.
 
-| Path | Repository | Notes |
+| File | Purpose |
+|---|---|
+| `omix_x2034.xml` | the local manifest (device, vendor, kernel sources) |
+| `run_build.sh` | one-shot kernel + ROM + vendor-policy + final OTA build |
+| `README.md` | this file |
+
+The device tree itself (`device/omix/X2034/README.md`) is the authoritative
+document for the board config, recovery layout, AVB details and flashing.
+
+## Projects added by the manifest
+
+| Path | Repository | Revision |
 |---|---|---|
-| `device/omix/X2034` | `omix-dev/android_device_omix_x2034` (`lineage-23`) | board config, recovery, kernel build scripts |
-| `vendor/omix/X2034` | `omix-dev/android_vendor_omix_x2034` (`lineage-23`) | proprietary blobs extracted from the stock ROM |
-| `kernel/gki-5.15` | `kernel/common` @ `android13-5.15-2024-11_r4` | GKI 5.15.167 kernel source |
-| `kernel/gki-build` | `kernel/build` @ `main-kernel-build-2023` | kernel build scripts (`build.config*`) |
-| `kernel/gki-root` | *(local scratch workspace)* | symlinks + `out/` + `dist/`, not synced by repo |
+| `device/omix/X2034` | `omix-dev/android_device_omix_x2034` | `lineage-23` |
+| `vendor/omix/X2034` | `omix-dev/android_vendor_omix_x2034` | `lineage-23` |
+| `kernel/gki-5.15` | `kernel/common` (AOSP) | `refs/tags/android13-5.15-2024-11_r4` |
+| `kernel/gki-build` | `kernel/build` (AOSP) | `refs/heads/main-kernel-build-2023` |
 
-The local manifest is `.repo/local_manifests/omix_x2034.xml`.  `run_build.sh`
-and `lk_inc.mk` at the top level are local helper files, not part of any
-synced project.
+`kernel/gki-root` is **not** a repo project: it is a small local scratch
+workspace (symlinks + `out/` + `dist/`) created once, see below.
 
-Stock base: vendor partition from Android 13 (`TP1A.220624.014`, VNDK 33),
-system side rebuilt as Android 16 with the stock MTK vendor blobs and the
-stock MTK SELinux policy.
+Stock base: vendor partition from Android 13 (`TP1A.220624.014`, VNDK 33);
+the system side is rebuilt as Android 16 against the stock MTK vendor blobs
+and the stock MTK SELinux policy.
 
 ## Requirements
 
 - Linux x86_64 host (Ubuntu 22.04+ recommended), 16 GB RAM, ~400 GB disk
 - `repo`, `git-lfs`, OpenJDK 21, `ccache`, standard AOSP build packages
-- An unlocked X2034 for flashing (fastboot only, no recovery partition)
+- An unlocked X2034 for flashing (fastboot only — there is no recovery
+  partition)
 
 ## Checkout
 
@@ -34,14 +47,15 @@ mkdir -p ~/android/lineage && cd ~/android/lineage
 
 repo init -u https://github.com/LineageOS/android.git -b lineage-23.2 --git-lfs
 
+# Add this repository as the local manifest (clone into the existing dir).
 mkdir -p .repo/local_manifests
-cp omix_x2034.xml .repo/local_manifests/     # this file is shipped at the repo root
+git clone https://github.com/omix-dev/android_manifest_omix_2034 .repo/local_manifests
 
-repo sync -c -j8 --force-sync --no-clone-bundle --no-tags
+repo sync -c -j8 --force-sync --no-clone-bundle
 ```
 
-`repo sync --force-sync` overwrites local changes in `device/omix/X2034` and
-`vendor/omix/X2034`; commit/push them first if you change the trees.
+If you do not want to clone the manifest repo, copy `omix_x2034.xml` into
+`.repo/local_manifests/` manually instead.
 
 Validate the merged manifest without syncing:
 
@@ -50,16 +64,29 @@ repo manifest -o /tmp/merged.xml
 grep -E 'omix|gki-5\.15|gki-build' /tmp/merged.xml
 ```
 
+`repo sync --force-sync` overwrites local changes in `device/omix/X2034`
+and `vendor/omix/X2034`; commit/push them first if you modify the trees.
+
+Convenience: symlink the build driver to the tree root so `./run_build.sh`
+works as the device docs describe:
+
+```bash
+ln -sfn .repo/local_manifests/run_build.sh run_build.sh
+```
+
+`run_build.sh` locates the repo root by walking up to `.repo`, so it works
+both from `.repo/local_manifests/` and through the symlink.
+
 ### One-time kernel workspace setup
 
-`build-kernel.sh` runs AOSP's `build/build.sh` from `kernel/gki-root`.
-`kernel/common` and `kernel/build` are synced by repo, but `gki-root` is a
-scratch workspace that has to be assembled once (this tree already has it):
+`device/omix/X2034/build-kernel.sh` runs AOSP's `build/build.sh` from
+`kernel/gki-root`.  `kernel/common` and `kernel/build` are synced by repo,
+but `gki-root` is a scratch workspace that has to be assembled once:
 
 ```bash
 mkdir -p kernel/gki-root/build
-ln -sfn ../gki-5.15     kernel/gki-root/common
-ln -sfn ../../prebuilts kernel/gki-root/prebuilts
+ln -sfn ../gki-5.15      kernel/gki-root/common
+ln -sfn ../../prebuilts  kernel/gki-root/prebuilts
 for f in kernel/gki-build/* kernel/gki-build/.gitignore; do
     b=$(basename "$f")
     [ "$b" = .git ] || ln -sfn "$PWD/$f" "kernel/gki-root/build/$b"
@@ -67,40 +94,44 @@ done
 ln -sfn ../../gki-build kernel/gki-root/build/kernel
 
 # main-kernel-build-2023 no longer ships the classic build.sh helpers, so use
-# the copies kept in the device tree.
-rm -f kernel/gki-root/build/_setup_env.sh kernel/gki-root/build/copy_symbols.sh
+# the copies kept in the device tree (device/omix/X2034/kernel/build-legacy).
+rm -f kernel/gki-root/build/build.sh \
+      kernel/gki-root/build/_setup_env.sh \
+      kernel/gki-root/build/copy_symbols.sh
 cp device/omix/X2034/kernel/build-legacy/{build.sh,_setup_env.sh,copy_symbols.sh} \
    kernel/gki-root/build/
 chmod +x kernel/gki-root/build/build.sh kernel/gki-root/build/copy_symbols.sh
 ```
 
-Why the external build: the GKI image is built by AOSP `build.sh`
-(`gki_defconfig`, KMI symbol-list trimming, LTO/CFI) which Lineage's
-`kernel.mk` cannot reproduce.  `BoardConfig.mk` consumes the resulting
-`Image.lz4` as `TARGET_PREBUILT_KERNEL` and points
-`TARGET_PREBUILT_KERNEL_HEADERS` at the matching
-`kernel/gki-root/dist/kernel-uapi-headers.tar.gz`.  See
-`device/omix/X2034/README.md` for details.
-
 ## Build
 
 ```bash
-./run_build.sh            # JOBS=8 ./run_build.sh to parallelise
+./run_build.sh              # or .repo/local_manifests/run_build.sh
+JOBS=8 ./run_build.sh       # parallelise
 ```
 
 `run_build.sh` runs, in order:
 
-1. `device/omix/X2034/build-kernel.sh` – GKI kernel from source
-2. `mka bacon` – ROM images and OTA
-3. `device/omix/X2034/patch-vendor-policy.sh` – stage the stock MTK policy
+1. `device/omix/X2034/build-kernel.sh` — GKI kernel from source
+2. `mka bacon` — ROM images and OTA
+3. `device/omix/X2034/patch-vendor-policy.sh` — stage the stock MTK policy
    and drop the stale images
-4. one final `mka bacon` – rebuild `vendor.img`, `vbmeta*`, `super.img` and
+4. one final `mka bacon` — rebuild `vendor.img`, `vbmeta*`, `super.img` and
    the OTA **in a single make invocation**
 
 Step 4 must stay a single invocation.  Every make run regenerates
 `vendor.img` with a new build timestamp; building e.g. `vendorimage` and
 `superimage` separately leaves `vbmeta_vendor.img` signed against an image
 that no longer exists, and the bootloader then rejects the slot.
+
+Why the kernel is built outside `kernel.mk`: the GKI image is produced by
+AOSP `build.sh` (`gki_defconfig`, KMI symbol-list trimming, LTO/CFI), which
+Lineage's `kernel.mk` cannot reproduce.  `BoardConfig.mk` consumes the
+resulting `Image.lz4` as `TARGET_PREBUILT_KERNEL` and points
+`TARGET_PREBUILT_KERNEL_HEADERS` at the matching
+`kernel/gki-root/dist/kernel-uapi-headers.tar.gz`.  That is the documented
+way to declare an externally built kernel, so `kernel.mk` no longer prints
+its "deprecated prebuilt kernel" warning.
 
 Manual equivalent:
 
@@ -109,7 +140,7 @@ device/omix/X2034/build-kernel.sh -j8
 source build/envsetup.sh
 lunch lineage_X2034-bp4a-userdebug
 mka bacon -j8
-source device/omix/X2034/patch-vendor-policy.sh
+device/omix/X2034/patch-vendor-policy.sh
 mka bacon -j8
 ```
 
@@ -162,5 +193,5 @@ Notes:
 ## Further documentation
 
 `device/omix/X2034/README.md` is the authoritative document for the device
-tree: vendor blob staging, recovery layout, AVB details, build-kernel.sh,
+tree: vendor blob staging, recovery layout, AVB details, `build-kernel.sh`,
 `extract-vendor-boot.sh`, and the flash helpers.

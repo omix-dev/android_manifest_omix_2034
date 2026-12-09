@@ -2,27 +2,39 @@
 <!--
   Local manifest for OMIX X2034 (MT6835), LineageOS 23.2.
 
-  Install with:
-      mkdir -p .repo/local_manifests
-      cp omix_x2034.xml .repo/local_manifests/
-      repo sync -c -j8          (add the usual force/no-clone-bundle flags)
+  This is a *local* manifest: it must be placed in .repo/local_manifests/ of a
+  LineageOS 23.2 tree (clone this repository there).  It only adds the device,
+  vendor and GKI kernel projects; the LineageOS default manifest supplies the
+  rest of the tree.
 
-  Local changes in device/omix/X2034 and vendor/omix/X2034 are overwritten by
-  a forced `repo sync`, so commit/push them first.
+  Fetch with:
+      repo sync -c -j8  (add the usual force-sync / no-clone-bundle flags)
+
+  A forced `repo sync` overwrites local changes in the device/vendor trees,
+  so commit/push those first.
 -->
 <manifest>
 
+  <!-- Device and vendor trees. -->
   <remote name="omix-dev"
           fetch="https://github.com/omix-dev"
           revision="lineage-23" />
 
+  <!-- GKI kernel sources.  Kept on a dedicated remote so this file does not
+       depend on the name of the AOSP remote in the LineageOS default
+       manifest. -->
+  <remote name="aosp-kernel"
+          fetch="https://android.googlesource.com" />
+
   <project path="device/omix/X2034"
            name="android_device_omix_x2034"
-           remote="omix-dev" />
+           remote="omix-dev"
+           revision="lineage-23" />
 
   <project path="vendor/omix/X2034"
            name="android_vendor_omix_x2034"
-           remote="omix-dev" />
+           remote="omix-dev"
+           revision="lineage-23" />
 
   <!--
     GKI 2.0 kernel source.  build-kernel.sh builds this with AOSP's
@@ -31,7 +43,7 @@
   -->
   <project path="kernel/gki-5.15"
            name="kernel/common"
-           remote="aosp"
+           remote="aosp-kernel"
            revision="refs/tags/android13-5.15-2024-11_r4" />
 
   <!--
@@ -41,7 +53,7 @@
   -->
   <project path="kernel/gki-build"
            name="kernel/build"
-           remote="aosp"
+           remote="aosp-kernel"
            revision="refs/heads/main-kernel-build-2023" />
 
 </manifest>

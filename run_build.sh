@@ -7,7 +7,18 @@
 #   4. one final make invocation rebuilds vendor/vbmeta/super and the OTA so
 #      every AVB digest matches the image that is actually shipped
 #
-TOP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# This script lives in .repo/local_manifests (the manifest repo) and is often
+# symlinked to the tree root.  Walk up until we find the repo root instead of
+# assuming the script directory is it.
+_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOP="$_here"
+while [ ! -d "$TOP/.repo" ] || [ ! -f "$TOP/build/envsetup.sh" ]; do
+    if [ "$TOP" = "/" ]; then
+        echo "error: cannot locate the LineageOS tree root from $_here" >&2
+        exit 1
+    fi
+    TOP="$(dirname "$TOP")"
+done
 cd "$TOP" || exit 1
 export LC_ALL=C
 export LANG=C
@@ -26,7 +37,9 @@ lunch lineage_X2034-bp4a-userdebug || exit 1
 mka bacon -j"${JOBS}" || exit 1
 
 # 3) Vendor policy patch: stage the stock policy and remove the stale images.
-source device/omix/X2034/patch-vendor-policy.sh || exit 1
+#    Run it as a subprocess: it sets up its own environment and must not leak
+#    `set -e` into this script.
+device/omix/X2034/patch-vendor-policy.sh || exit 1
 
 # 4) Final pass: rebuild vendor.img, the chained vbmeta images, super.img and
 #    the OTA zip in one invocation.  Everything must be rebuilt together: a
