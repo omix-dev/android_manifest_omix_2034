@@ -27,6 +27,19 @@ export GOMAXPROCS=4
 export GOGC=50
 JOBS="${JOBS:-4}"
 
+# On a clean tree the kernel build would fail: AOSP's build.sh calls soong_zip,
+# an Android host tool that does not exist yet.  Build it once in a subshell so
+# the Android build environment does not leak into the kernel build (which is
+# designed to run in a plain shell).
+if [ ! -x "$TOP/out/host/linux-x86/bin/soong_zip" ]; then
+    echo "==> building host tool soong_zip (first build)"
+    (
+        source build/envsetup.sh
+        lunch lineage_X2034-bp4a-userdebug
+        m soong_zip -j"${JOBS}"
+    ) || exit 1
+fi
+
 # 1) GKI kernel from source.  BoardConfig.mk hard-fails if this is missing.
 device/omix/X2034/build-kernel.sh -j"${JOBS}" || exit 1
 

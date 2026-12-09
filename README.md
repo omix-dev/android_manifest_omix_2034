@@ -110,6 +110,9 @@ chmod +x kernel/gki-root/build/build.sh kernel/gki-root/build/copy_symbols.sh
 JOBS=8 ./run_build.sh       # parallelise
 ```
 
+On a clean tree the script first builds the Android host tool `soong_zip`
+(AOSP's kernel `build.sh` needs it) and only then the kernel.
+
 `run_build.sh` runs, in order:
 
 1. `device/omix/X2034/build-kernel.sh` — GKI kernel from source
