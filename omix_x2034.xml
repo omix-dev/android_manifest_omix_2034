@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Local manifest for OMIX X2034 (MT6835), LineageOS 23.2.
+
+  Install with:
+      mkdir -p .repo/local_manifests
+      cp omix_x2034.xml .repo/local_manifests/
+      repo sync -c -j8 --force-sync --no-clone-bundle --no-tags
+
+  Local changes in device/omix/X2034 and vendor/omix/X2034 are overwritten by
+  `repo sync --force-sync`, so commit/push them first.
+-->
+<manifest>
+
+  <remote name="omix-dev"
+          fetch="https://github.com/omix-dev"
+          revision="lineage-23" />
+
+  <project path="device/omix/X2034"
+           name="android_device_omix_x2034"
+           remote="omix-dev" />
+
+  <project path="vendor/omix/X2034"
+           name="android_vendor_omix_x2034"
+           remote="omix-dev" />
+
+  <!--
+    GKI 2.0 kernel source.  build-kernel.sh builds this with AOSP's
+    build/build.sh + common/build.config.gki.aarch64 and consumes the
+    resulting Image.lz4 for boot.img (no kernel blob is checked in).
+  -->
+  <project path="kernel/gki-5.15"
+           name="kernel/common"
+           remote="aosp"
+           revision="refs/tags/android13-5.15-2024-11_r4" />
+
+  <!--
+    Kernel build scripts (build.config, build_utils.sh, abi/, ...) used by
+    build-kernel.sh.  main-kernel-build-2023 still provides the classic
+    build.sh-compatible helpers the GKI 5.15 build needs.
+  -->
+  <project path="kernel/gki-build"
+           name="kernel/build"
+           remote="aosp"
+           revision="refs/heads/main-kernel-build-2023" />
+
+</manifest>
