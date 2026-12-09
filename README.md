@@ -80,8 +80,8 @@ both from `.repo/local_manifests/` and through the symlink.
 ### One-time kernel workspace setup
 
 `device/omix/X2034/build-kernel.sh` runs AOSP's `build/build.sh` from
-`kernel/gki-root`.  `kernel/common` and `kernel/build` are synced by repo,
-but `gki-root` is a scratch workspace that has to be assembled once:
+`kernel/gki-root`.  `kernel/gki-5.15` and `kernel/gki-build` are synced by
+repo, but `gki-root` is a scratch workspace that has to be assembled once:
 
 ```bash
 mkdir -p kernel/gki-root/build
@@ -89,7 +89,7 @@ ln -sfn ../gki-5.15      kernel/gki-root/common
 ln -sfn ../../prebuilts  kernel/gki-root/prebuilts
 for f in kernel/gki-build/* kernel/gki-build/.gitignore; do
     b=$(basename "$f")
-    [ "$b" = .git ] || ln -sfn "$PWD/$f" "kernel/gki-root/build/$b"
+    [ "$b" = .git ] || ln -sfn "../../gki-build/$b" "kernel/gki-root/build/$b"
 done
 ln -sfn ../../gki-build kernel/gki-root/build/kernel
 
@@ -101,6 +101,13 @@ rm -f kernel/gki-root/build/build.sh \
 cp device/omix/X2034/kernel/build-legacy/{build.sh,_setup_env.sh,copy_symbols.sh} \
    kernel/gki-root/build/
 chmod +x kernel/gki-root/build/build.sh kernel/gki-root/build/copy_symbols.sh
+
+# build.sh also needs the ABI helper that main-kernel-build-2023 dropped;
+# build-kernel.sh installs it from the same build-legacy directory, or it can
+# be copied by hand:
+cp device/omix/X2034/kernel/build-legacy/compare_to_symbol_list \
+   kernel/gki-root/build/abi/
+chmod +x kernel/gki-root/build/abi/compare_to_symbol_list
 ```
 
 ## Build
@@ -163,8 +170,10 @@ are signed with the AOSP test key, the stock chained vbmeta is not).
 
 ```bash
 adb reboot bootloader
-WIPE=1 device/omix/X2034/flash.sh a     # recommended when coming from stock
 ```
+
+Flash the images listed in the device README's *Flash* section.  When coming
+from stock, include `fastboot erase userdata` and `fastboot erase metadata`.
 
 Then boot recovery with `fastboot reboot recovery` (or the bootloader menu).
 `adb` works in recovery without authorization; the recovery-only properties
@@ -175,8 +184,8 @@ Notes:
 
 - `super.img` contains only slot `_a`; slot `_b` is empty.
 - Do **not** use `fastboot -w` (host `make_f2fs` rejects non-sparse mode);
-  `flash.sh` uses `fastboot erase userdata` + `fastboot erase metadata`.
-- To restore stock, use `device/omix/X2034/flash-stock.sh`.
+  use `fastboot erase userdata` + `fastboot erase metadata`.
+- To restore stock, flash the stock package's `super` and boot chain.
 - The A/B OTA zip can be sideloaded from recovery, but see the slot `_b`
   caveat above.
 
@@ -197,4 +206,4 @@ Notes:
 
 `device/omix/X2034/README.md` is the authoritative document for the device
 tree: vendor blob staging, recovery layout, AVB details, `build-kernel.sh`,
-`extract-vendor-boot.sh`, and the flash helpers.
+`extract-vendor-boot.sh`, and the flashing steps.
