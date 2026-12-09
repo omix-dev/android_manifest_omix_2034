@@ -5,10 +5,10 @@
   Install with:
       mkdir -p .repo/local_manifests
       cp omix_x2034.xml .repo/local_manifests/
-      repo sync -c -j8 --force-sync --no-clone-bundle --no-tags
+      repo sync -c -j8          (add the usual force/no-clone-bundle flags)
 
   Local changes in device/omix/X2034 and vendor/omix/X2034 are overwritten by
-  `repo sync --force-sync`, so commit/push them first.
+  a forced `repo sync`, so commit/push them first.
 -->
 <manifest>
 
