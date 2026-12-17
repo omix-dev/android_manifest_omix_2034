@@ -33,7 +33,96 @@ Stock base: vendor partition from Android 13 (`TP1A.220624.014`, VNDK 33);
 the system side is rebuilt as Android 16 against the stock MTK vendor blobs
 and the stock MTK SELinux policy.
 
-## Requirements
+## Install from a prebuilt release
+
+Finished builds are published on the repository's Releases page:
+
+<https://github.com/omix-dev/android_manifest_omix_2034/releases>
+
+Download the assets of the desired release into a single directory.  The
+fastboot image set is:
+
+| Asset | Target partition | Notes |
+|---|---|---|
+| `boot.img` | `boot_a` | GKI 5.15 kernel |
+| `init_boot.img` | `init_boot_a` | generic first-stage ramdisk |
+| `vendor_boot.img` | `vendor_boot_a` | vendor ramdisk + Lineage recovery/fastbootd |
+| `dtbo.img` | `dtbo_a` | device tree overlay |
+| `vbmeta.img` | `vbmeta_a` | top-level AVB metadata |
+| `vbmeta_system.img` | `vbmeta_system_a` | `system`/`system_ext`/`product` AVB metadata |
+| `vbmeta_vendor.img` | `vbmeta_vendor_a` | `vendor`/`vendor_dlkm`/`odm_dlkm` AVB metadata |
+| `super.img` | `super` | dynamic partitions (`system`, `system_ext`, `product`, `vendor`, `vendor_dlkm`, `odm_dlkm`, `system_dlkm`); slot `_a` only |
+
+If the release is packaged as one archive instead of separate assets, extract
+it so the eight `.img` files are in one directory.  If the release includes a
+`SHA256SUMS` file, verify the downloads first:
+
+```bash
+sha256sum -c SHA256SUMS
+```
+
+You need the bootloader **unlocked** and Android platform-tools (`adb`,
+`fastboot`) installed.  A clean install erases all user data.
+
+Boot into the bootloader with `adb reboot bootloader`, or power off and use
+the hardware key combo / bootloader menu.  Confirm the device is connected and
+identified as an X2034:
+
+```bash
+fastboot devices
+fastboot getvar product             # should report X2034
+```
+
+Then flash the whole set from the directory containing the images:
+
+```bash
+fastboot set_active a
+fastboot flash boot_a          boot.img
+fastboot flash init_boot_a     init_boot.img
+fastboot flash vendor_boot_a   vendor_boot.img
+fastboot flash dtbo_a          dtbo.img
+fastboot --disable-verity --disable-verification flash vbmeta_a        vbmeta.img
+fastboot --disable-verity --disable-verification flash vbmeta_system_a vbmeta_system.img
+fastboot --disable-verity --disable-verification flash vbmeta_vendor_a vbmeta_vendor.img
+fastboot flash super           super.img
+
+# Clean install / coming from stock: this erases all user data.
+fastboot erase userdata
+fastboot erase metadata
+
+fastboot reboot
+```
+
+Important:
+
+- Always flash the **whole vbmeta chain together** with the images it
+  describes.  Leaving a stale `vbmeta_system` or `vbmeta_vendor` together
+  with a newly flashed `super.img` makes the bootloader reject the slot.
+- `super.img` contains only slot `_a`; keep slot `_a` active.
+- Do **not** use `fastboot -w` (host `make_f2fs` rejects non-sparse mode);
+  use `fastboot erase userdata` + `fastboot erase metadata` as shown.
+- On an update where a wipe is not required, the two `erase` commands can be
+  omitted; the release notes will say if a wipe is mandatory.
+- First boot after flashing `super.img` can take several minutes.
+
+After boot, verify the installation:
+
+```bash
+adb shell getprop sys.boot_completed   # 1
+adb shell getenforce                   # Enforcing
+adb shell getprop ro.boot.slot_suffix  # _a
+```
+
+Normal Android boot runs SELinux **enforcing**.  Recovery is merged into
+`vendor_boot.img` (there is no recovery partition) and is intentionally
+permissive for recovery domains (the stock MTK Android 13 recovery policy
+lacks Android 16 entries).  Boot recovery with `adb reboot recovery` or
+`fastboot reboot recovery`; root `adb` works there without authorization.
+(Note: `getenforce` in recovery may still print `Enforcing` because the shared
+cmdline has no permissive token; all recovery domains are marked permissive in
+the recovery-only `/sepolicy`.)
+
+## Build requirements
 
 - Linux x86_64 host (Ubuntu 22.04+ recommended), 16 GB RAM, ~400 GB disk
 - `repo`, `git-lfs`, OpenJDK 21, `ccache`, standard AOSP build packages
@@ -162,7 +251,7 @@ vbmeta.img  vbmeta_system.img  vbmeta_vendor.img  super.img
 lineage-23.2-<date>-UNOFFICIAL-X2034.zip
 ```
 
-## Flash
+## Flash a local build
 
 The device has **no recovery partition**; Lineage recovery is merged into
 `vendor_boot.img`.  Always flash the whole vbmeta chain together (our images
@@ -172,8 +261,10 @@ are signed with the AOSP test key, the stock chained vbmeta is not).
 adb reboot bootloader
 ```
 
-Flash the images listed in the device README's *Flash* section.  When coming
-from stock, include `fastboot erase userdata` and `fastboot erase metadata`.
+Flash the files from `out/target/product/X2034/` using the same sequence as
+*Install from a prebuilt release* above (the device README's *Flash* section
+has the full command list).  When coming from stock, include
+`fastboot erase userdata` and `fastboot erase metadata`.
 
 Then boot recovery with `fastboot reboot recovery` (or the bootloader menu).
 `adb` works in recovery without authorization; the recovery-only properties
@@ -191,13 +282,18 @@ Notes:
 
 ## Known limitations
 
-- SELinux is permissive for both boot and recovery (Android 13 vendor policy
-  vs. Android 16 platform); a production build needs a matching vendor policy
-  and an enforcing kernel.
-- The build has been validated offline (AVB chain, `super.img` contents,
-  payload hashes, ELF/module closure) but not yet verified on a physical
-  device.  Keep a stock ROM/fastboot image set for recovery from a bad
-  flash.
+- SELinux: normal Android boot runs **enforcing** (the vendor policy is
+  rebuilt with the Android 16 compatibility fixes and the `vendor_boot`
+  cmdline has no `androidboot.selinux=permissive` token).  Recovery runs
+  permissive for all recovery domains by design because the stock MTK
+  Android 13 recovery policy cannot satisfy Android 16; this does not affect
+  normal Android boot.
+- The build has been verified on a physical X2034: Android boot enforcing
+  (`getenforce=Enforcing`, `sys.boot_completed=1`), recovery/fastbootd/ADB
+  re-entry, and flashing.  Keep a stock ROM/fastboot image set for recovery
+  from a bad flash.  Known non-blocking boot AVCs: 7 `init_insmod_sh` denials
+  from the MTK module-load helper (modules still load; no
+  system_server/zygote/HAL denials).
 - `dtbo.img` comes from the stock ROM (re-signed); `prebuilt/dtbo.img` differs
   from the `V.X2034.20250522.A` package only by one NFC I2C clock-frequency
   property.
